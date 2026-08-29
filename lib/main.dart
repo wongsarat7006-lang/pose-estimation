@@ -39,6 +39,7 @@ class _PoseDetectionScreenState extends State<PoseDetectionScreen> {
   bool _isProcessing = false;
   late PoseDetector _poseDetector;
   List<Pose> _poses = [];
+  String _poseDescription = 'กำลังรอการตรวจจับท่าทาง...';
 
   @override
   void initState() {
@@ -89,7 +90,8 @@ class _PoseDetectionScreenState extends State<PoseDetectionScreen> {
       }
       final bytes = allBytes.done().buffer.asUint8List();
 
-      final Size imageSize = Size(image.width.toDouble(), image.height.toDouble());
+      final Size imageSize =
+          Size(image.width.toDouble(), image.height.toDouble());
 
       final camera = cameras.first;
       final imageRotation =
@@ -126,6 +128,11 @@ class _PoseDetectionScreenState extends State<PoseDetectionScreen> {
 
       setState(() {
         _poses = poses;
+        if (poses.isNotEmpty) {
+          _poseDescription = describePose(poses.first);
+        } else {
+          _poseDescription = 'ไม่พบคนในภาพ';
+        }
       });
     } catch (e) {
       print('Error detecting pose: $e');
@@ -157,10 +164,86 @@ class _PoseDetectionScreenState extends State<PoseDetectionScreen> {
             painter: PosePainter(_poses, _cameraController.value.previewSize!),
             child: Container(),
           ),
+          Positioned(
+            top: 36,
+            left: 16,
+            right: 16,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.black.withOpacity(0.5),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                _poseDescription,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
+}
+
+String describePose(Pose pose) {
+  final leftShoulder = pose.landmarks[PoseLandmarkType.leftShoulder];
+  final rightShoulder = pose.landmarks[PoseLandmarkType.rightShoulder];
+  final leftElbow = pose.landmarks[PoseLandmarkType.leftElbow];
+  final rightElbow = pose.landmarks[PoseLandmarkType.rightElbow];
+  final leftWrist = pose.landmarks[PoseLandmarkType.leftWrist];
+  final rightWrist = pose.landmarks[PoseLandmarkType.rightWrist];
+  final leftHip = pose.landmarks[PoseLandmarkType.leftHip];
+  final rightHip = pose.landmarks[PoseLandmarkType.rightHip];
+  final leftKnee = pose.landmarks[PoseLandmarkType.leftKnee];
+  final rightKnee = pose.landmarks[PoseLandmarkType.rightKnee];
+
+  if (leftShoulder == null || rightShoulder == null) {
+    return 'ไม่พบข้อมูลลำตัว';
+  }
+
+  final bool leftArmRaised = leftElbow != null &&
+      leftWrist != null &&
+      leftElbow.y < leftShoulder.y &&
+      leftWrist.y < leftShoulder.y;
+
+  final bool rightArmRaised = rightElbow != null &&
+      rightWrist != null &&
+      rightElbow.y < rightShoulder.y &&
+      rightWrist.y < rightShoulder.y;
+
+  final bool kneeling = (leftKnee != null && rightKnee != null) &&
+      (leftKnee.y > leftShoulder.y * 1.1 ||
+          rightKnee.y > rightShoulder.y * 1.1);
+
+  final bool bodyLeaningForward = leftHip != null &&
+      rightHip != null &&
+      leftShoulder != null &&
+      rightShoulder != null &&
+      (leftHip.y > leftShoulder.y || rightHip.y > rightShoulder.y);
+
+  if (leftArmRaised && rightArmRaised) {
+    return 'กำลังยกมือทั้งสองข้าง';
+  }
+  if (leftArmRaised) {
+    return 'กำลังยกมือซ้าย';
+  }
+  if (rightArmRaised) {
+    return 'กำลังยกมือขวา';
+  }
+  if (kneeling) {
+    return 'กำลังคุกเข่า';
+  }
+  if (bodyLeaningForward) {
+    return 'กำลังก้มตัว';
+  }
+
+  return 'กำลังยืนตรง';
 }
 
 class PosePainter extends CustomPainter {
