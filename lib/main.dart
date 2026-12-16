@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
@@ -35,11 +33,12 @@ class PoseDetectionScreen extends StatefulWidget {
 }
 
 class _PoseDetectionScreenState extends State<PoseDetectionScreen> {
-  late CameraController _cameraController;
+  CameraController? _cameraController;
   bool _isProcessing = false;
-  late PoseDetector _poseDetector;
+  PoseDetector? _poseDetector;
   List<Pose> _poses = [];
   String _poseDescription = 'กำลังรอการตรวจจับท่าทาง...';
+  bool _permissionDenied = false;
 
   @override
   void initState() {
@@ -57,21 +56,25 @@ class _PoseDetectionScreenState extends State<PoseDetectionScreen> {
       );
       _startCamera();
     } else {
-      print("Camera permission denied.");
+      if (!mounted) return;
+      setState(() {
+        _permissionDenied = true;
+      });
     }
   }
 
   void _startCamera() {
-    _cameraController = CameraController(
+    final controller = CameraController(
       cameras.first,
       ResolutionPreset.medium,
       enableAudio: false,
     );
+    _cameraController = controller;
 
-    _cameraController.initialize().then((_) {
+    controller.initialize().then((_) {
       if (!mounted) return;
 
-      _cameraController.startImageStream((CameraImage image) {
+      controller.startImageStream((CameraImage image) {
         if (_isProcessing) return;
 
         _isProcessing = true;
@@ -124,7 +127,7 @@ class _PoseDetectionScreenState extends State<PoseDetectionScreen> {
         inputImageData: inputImageData,
       );
 
-      final poses = await _poseDetector.processImage(inputImage);
+      final poses = await _poseDetector!.processImage(inputImage);
 
       setState(() {
         _poses = poses;
@@ -143,14 +146,29 @@ class _PoseDetectionScreenState extends State<PoseDetectionScreen> {
 
   @override
   void dispose() {
-    _cameraController.dispose();
-    _poseDetector.close();
+    _cameraController?.dispose();
+    _poseDetector?.close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_cameraController.value.isInitialized) {
+    if (_permissionDenied) {
+      return const Scaffold(
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(16.0),
+            child: Text(
+              'ไม่ได้รับอนุญาตให้ใช้กล้อง กรุณาอนุญาตการใช้งานกล้องเพื่อตรวจจับท่าทาง',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      );
+    }
+
+    final controller = _cameraController;
+    if (controller == null || !controller.value.isInitialized) {
       return const Scaffold(
         body: Center(child: CircularProgressIndicator()),
       );
@@ -159,9 +177,9 @@ class _PoseDetectionScreenState extends State<PoseDetectionScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          CameraPreview(_cameraController),
+          CameraPreview(controller),
           CustomPaint(
-            painter: PosePainter(_poses, _cameraController.value.previewSize!),
+            painter: PosePainter(_poses, controller.value.previewSize!),
             child: Container(),
           ),
           Positioned(
