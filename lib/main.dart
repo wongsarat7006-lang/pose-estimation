@@ -18,9 +18,16 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: PoseDetectionScreen(),
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF14B8A6),
+          brightness: Brightness.dark,
+        ),
+      ),
+      home: const PoseDetectionScreen(),
     );
   }
 }
